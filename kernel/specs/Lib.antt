@@ -1,0 +1,110 @@
+-- What "the text has a key" means. This is the whole definition, the code does not replace it.
+--
+-- A rule: a prefix, a set of tail characters, a minimum tail length.
+-- A key at position i: the prefix starts at i, followed by at least the minimum of characters from the set.
+-- Rules with a minimum below 16 (sk_live_, rk_live_) also need the start of the text or a character
+-- outside A-Z a-z 0-9 _ to the left of i, otherwise network_live_monitoring would be a key.
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌&&◌, ◌*◌, ◌++◌,
+    ◌+◌, ◌-◌, ◌<◌, ◌>◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≥◌, ◌⊎◌
+from native.List use get_elem?, get_or
+
+abbrev pub among : (low high byte : ℕ) → Bool
+among low high byte = leb low byte && leb byte high
+
+abbrev pub is_upper : ℕ → Bool
+is_upper b = among b'A' b'Z' b
+
+abbrev pub is_alnum : ℕ → Bool
+is_alnum b = is_upper b || among b'a' b'z' b || among b'0' b'9' b
+
+-- Sets of tail characters, by number.
+--   0: A-Z 2-7          (AWS keys)
+--   1: A-Z a-z 0-9
+--   2: A-Z a-z 0-9 _
+--   3: A-Z a-z 0-9 _ -
+--   4: A-Z a-z 0-9 -
+--   5: A-Z a-z 0-9 _ - .  (ghs_: the new form ghs_APPID_JWT has _ and dots)
+abbrev pub charset : (set byte : ℕ) → Bool
+charset zero b = is_upper b || among b'2' b'7' b
+charset (suc zero) b = is_alnum b
+charset (suc (suc zero)) b = is_alnum b || eqb b b'_'
+charset (suc (suc (suc zero))) b = is_alnum b || eqb b b'_' || eqb b b'-'
+charset (suc (suc (suc (suc zero)))) b = is_alnum b || eqb b b'-'
+charset (suc (suc (suc (suc (suc _))))) b = is_alnum b || eqb b b'_' || eqb b b'-' || eqb b b'.'
+
+-- The text starts with the prefix.
+abbrev pub starts : (prefix text : List ℕ) → Bool
+starts [] _ = true
+starts (_ ∷ _) [] = false
+starts (p ∷ prefix) (x ∷ text) = eqb x p && starts prefix text
+
+-- The first count characters exist and are all from the set.
+abbrev pub run : (set count : ℕ) → List ℕ → Bool
+run _ zero _ = true
+run _ (suc _) [] = false
+run set (suc count) (x ∷ text) = charset set x && run set count text
+
+-- The rest of the list from position from.
+abbrev pub tail : ℕ → List ℕ → List ℕ
+tail from text = drop from text
+
+pub record Rule : Type 0 where
+  pub prefix : List ℕ
+  pub set : ℕ
+  pub min : ℕ
+
+-- The text starts with a key by this rule. free: no word character to the left of it.
+abbrev pub fits : (free : Bool) → Rule → List ℕ → Bool
+fits free rule text =
+    (free || leb 16 rule.min) && starts rule.prefix text && run rule.set rule.min (drop (length rule.prefix) text)
+
+abbrev pub any_fits : (free : Bool) → List Rule → List ℕ → Bool
+any_fits _ [] _ = false
+any_fits free (rule ∷ others) text = fits free rule text || any_fits free others text
+
+abbrev pub rule : (prefix : List ℕ) (set min : ℕ) → Rule
+rule prefix set min = record { prefix = prefix; set = set; min = min }
+
+-- THE LIST OF FORMATS.
+abbrev pub rules : List Rule
+rules =
+    rule [ b'A', b'K', b'I', b'A' ] 0 16 ∷                                            -- AKIA
+    rule [ b'A', b'S', b'I', b'A' ] 0 16 ∷                                            -- ASIA
+    rule [ b'g', b'h', b'p', b'_' ] 1 36 ∷                                            -- ghp_
+    rule [ b'g', b'h', b'o', b'_' ] 1 36 ∷                                            -- gho_
+    rule [ b'g', b'h', b's', b'_' ] 5 36 ∷                                            -- ghs_
+    rule [ b'g', b'i', b't', b'h', b'u', b'b', b'_', b'p', b'a', b't', b'_' ] 2 82 ∷  -- github_pat_
+    rule [ b's', b'k', b'-', b'a', b'n', b't', b'-' ] 3 101 ∷                         -- sk-ant-
+    rule [ b's', b'k', b'-', b'p', b'r', b'o', b'j', b'-' ] 3 124 ∷                   -- sk-proj-
+    rule [ b'x', b'o', b'x', b'b', b'-' ] 4 21 ∷                                      -- xoxb-
+    rule [ b'x', b'o', b'x', b'p', b'-' ] 4 61 ∷                                      -- xoxp-
+    rule [ b's', b'k', b'_', b'l', b'i', b'v', b'e', b'_' ] 1 10 ∷                    -- sk_live_
+    rule [ b'r', b'k', b'_', b'l', b'i', b'v', b'e', b'_' ] 1 10 ∷                    -- rk_live_
+    rule [ b'A', b'I', b'z', b'a' ] 3 35 ∷                                            -- AIza
+    rule [ b'n', b'p', b'm', b'_' ] 1 36 ∷                                            -- npm_
+    rule [ b'g', b'l', b'p', b'a', b't', b'-' ] 3 20 ∷                                -- glpat-
+    []
+
+-- No character from A-Z a-z 0-9 _ to the left of position i.
+abbrev pub left_free : List ℕ → ℕ → Bool
+left_free _ zero = true
+left_free text (suc k) = not (charset 2 (get_or text k 0))
+
+abbrev pub key_of : Rule → List ℕ → ℕ → Bool
+key_of r text i = fits (left_free text i) r (drop i text)
+
+abbrev pub key_at : List ℕ → ℕ → Bool
+key_at text i = any_fits (left_free text i) rules (drop i text)
+
+-- No rule finds a key at any position.
+abbrev pub NoKeys : List ℕ → Type 0
+NoKeys text =
+    (n : ℕ) (r : Rule) → get_elem? rules n ≡ Some r → (i : ℕ) → key_of r text i ≡ false
+
+-- There is a rule from the list and a position where a key stands.
+abbrev pub HasKey : List ℕ → Type 0
+HasKey text =
+    (n : ℕ) × (r : Rule) × (i : ℕ) × (get_elem? rules n ≡ Some r) × (key_of r text i ≡ true)

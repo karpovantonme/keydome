@@ -1,0 +1,224 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from Rattle.kernel.crate.needs use
+    check-returns-clause-sound-goal, check-returns-then-any_fits-clause-exact-goal,
+    left_free-returns-goal, run-loop-left-preserved-goal, run-returns-then-not-in_set-goal,
+    starts-loop-i-preserved-goal, starts-returns-then-rest-prefix-goal
+from Rattle.kernel.specs use
+    Rule, any_fits, charset, fits, key_at, key_of, left_free, rules, run, starts
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌&&◌, ◌*◌, ◌++◌,
+    ◌+◌, ◌-◌, ◌<◌, ◌>◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≥◌, ◌⊎◌
+from native.List use drop-eq-get_or-cons, drop_of_length-le, get_elem?, get_elem?-eq-get_or, get_or, get_or-eq_default
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- Comparing the prefix: equal characters can be taken off both lists.
+pub starts-step : (p r : List ℕ) (i : ℕ) {a b : ℕ}
+    → get_elem? p i ≡ Some a → get_elem? r i ≡ Some b → b ≡ a
+    → starts (drop i p) (drop i r) ≡ starts (drop (i + 1) p) (drop (i + 1) r)
+starts-step p r i {a = a} {b = b} in-p in-r same =
+    let head : starts (drop i p) (drop i r)
+          ≡ eqb b a && starts (drop (i + 1) p) (drop (i + 1) r)
+      = ap (λ x. starts x (drop i r)) (drop_next p i in-p)
+          ∙ ap (λ y. starts (a ∷ drop (i + 1) p) y) (drop_next r i in-r)
+    in grind (head, same)
+
+pub starts-differs : (p r : List ℕ) (i : ℕ) {a b : ℕ}
+    → get_elem? p i ≡ Some a → get_elem? r i ≡ Some b → ¬ (b ≡ a)
+    → starts (drop i p) (drop i r) ≡ false
+starts-differs p r i {a = a} {b = b} in-p in-r other =
+    let head : starts (drop i p) (drop i r)
+          ≡ eqb b a && starts (drop (i + 1) p) (drop (i + 1) r)
+      = ap (λ x. starts x (drop i r)) (drop_next p i in-p)
+          ∙ ap (λ y. starts (a ∷ drop (i + 1) p) y) (drop_next r i in-r)
+    in grind (head, other)
+
+-- The prefix ends later than the text: no match.
+pub starts-short : (p r : List ℕ) (i : ℕ) → i < length p → length r ≤ i
+    → starts (drop i p) (drop i r) ≡ false
+starts-short p r i inside short =
+    let gone : drop i r ≡ [] = drop_of_length-le r short in
+    let next : drop i p ≡ get_or p i 0 ∷ drop (suc i) p = drop-eq-get_or-cons p i 0 inside in
+    ap (λ x. starts x (drop i r)) next ∙ ap (starts (get_or p i 0 ∷ drop (suc i) p)) gone
+
+pub starts-returns-then-rest-prefix {𝓁} : starts-returns-then-rest-prefix-goal {𝓁}
+starts-returns-then-rest-prefix known =
+    elim known.after-if-i-len-2.branch
+      [ inl way ↦
+          sym (starts-short known.args.prefix.now known.args.rest.now known.loop-i.i
+              (omega (known.loop-i-test.is, known.len.ensures.value))
+              (omega (way.if-i-len.is, known.len-2.ensures.value)))
+            ∙ known.loop-i.invariant.1
+      | inr way ↦
+          sym (starts-differs known.args.prefix.now known.args.rest.now known.loop-i.i
+              way.element-prefix.is way.element-rest.is way.if-rest-prefix.is)
+            ∙ known.loop-i.invariant.1 ]
+
+pub starts-loop-i-preserved {𝓁} : starts-loop-i-preserved-goal {𝓁}
+starts-loop-i-preserved known =
+    ( omega (known.loop-i-test.is, known.len.ensures.value, known.i.is)
+    , ap (λ n. starts (drop n known.args.prefix.now) (drop n known.args.rest.now)) known.i.is
+        ∙ sym (starts-step known.args.prefix.now known.args.rest.now known.loop-i.i
+            known.element-prefix.is known.element-rest.is known.if-rest-prefix.is)
+        ∙ known.loop-i.invariant.1 )
+
+-- Counting the tail.
+pub run-step : (set left at : ℕ) (r : List ℕ) {b : ℕ}
+    → get_elem? r at ≡ Some b → charset set b ≡ true → 0 < left
+    → run set left (drop at r) ≡ run set (left - 1) (drop (at + 1) r)
+run-step set zero at r found good some = absurd (omega only some)
+run-step set (suc n) at r {b = b} found good some =
+    let less : suc n - 1 ≡ n = omega in
+    let head : run set (suc n) (drop at r) ≡ charset set b && run set n (drop (at + 1) r)
+      = ap (run set (suc n)) (drop_next r at found)
+    in head
+        ∙ ap (λ x. x && run set n (drop (at + 1) r)) good
+        ∙ ap (λ m. run set m (drop (at + 1) r)) (sym less)
+
+pub run-bad : (set left at : ℕ) (r : List ℕ) {b : ℕ}
+    → get_elem? r at ≡ Some b → charset set b ≡ false → 0 < left
+    → run set left (drop at r) ≡ false
+run-bad set zero at r found bad some = absurd (omega only some)
+run-bad set (suc n) at r {b = b} found bad some =
+    let head : run set (suc n) (drop at r) ≡ charset set b && run set n (drop (at + 1) r)
+      = ap (run set (suc n)) (drop_next r at found)
+    in head ∙ ap (λ x. x && run set n (drop (at + 1) r)) bad
+
+pub run-short : (set left at : ℕ) (r : List ℕ) → length r ≤ at → 0 < left
+    → run set left (drop at r) ≡ false
+run-short set zero at r short some = absurd (omega only some)
+run-short set (suc n) at r short some = ap (run set (suc n)) (drop_of_length-le r short)
+
+pub run-returns-then-not-in_set {𝓁} : run-returns-then-not-in_set-goal {𝓁}
+run-returns-then-not-in_set known =
+    elim known.after-if-at-len-2.branch
+      [ inl way ↦
+          sym (run-short known.args.set known.loop-left.left known.loop-left.at known.args.rest.now
+              (omega (way.if-at-len.is, known.len.ensures.value))
+              known.loop-left-test.is)
+            ∙ known.loop-left.invariant
+      | inr way ↦
+          sym (run-bad known.args.set known.loop-left.left known.loop-left.at known.args.rest.now way.element-rest.is
+              (sym way.in_set.ensures.value ∙ way.if-not-in_set.is)
+              known.loop-left-test.is)
+            ∙ known.loop-left.invariant ]
+
+pub run-loop-left-preserved {𝓁} : run-loop-left-preserved-goal {𝓁}
+run-loop-left-preserved known =
+    ap (λ n. run known.args.set n (drop known.at.result known.args.rest.now)) known.left.is
+      ∙ ap (λ n. run known.args.set (known.loop-left.left - 1) (drop n known.args.rest.now)) known.at.is
+      ∙ sym (run-step known.args.set known.loop-left.left known.loop-left.at known.args.rest.now known.element-rest.is
+          (sym known.in_set.ensures.value ∙ known.if-not-in_set.is)
+          known.loop-left-test.is)
+      ∙ known.loop-left.invariant
+
+-- The left boundary.
+pub left-start : (t : List ℕ) (i : ℕ) → i ≡ 0 → left_free t i ≡ true
+left-start t i here = ap (left_free t) here
+
+pub left-inside : (t : List ℕ) (i : ℕ) → ¬ (i ≡ 0)
+    → left_free t i ≡ not (charset 2 (get_or t (i - 1) 0))
+left-inside t zero away = absurd (away refl)
+left-inside t (suc k) away =
+    let same : suc k - 1 ≡ k = omega in
+    ap (λ n. not (charset 2 (get_or t n 0))) (sym same)
+
+pub left_free-returns {𝓁} : left_free-returns-goal {𝓁}
+left_free-returns known =
+    elim known.if-i-eq0.branch
+      [ inl way ↦
+          way.value-is ∙ sym (left-start known.args.text.now known.args.i way.if-i-eq0.is)
+      | inr way ↦
+          way.value-is
+            ∙ elim way.if-i-len.branch
+                [ inl near ↦
+                    let inside : known.args.i - 1 < length known.args.text.now
+                      = omega (near.if-i-len.is, way.len.ensures.value) in
+                    let byte : get_or known.args.text.now (known.args.i - 1) 0 ≡ near.element-text.value
+                      = cc (sym near.element-text.is
+                          ∙ get_elem?-eq-get_or known.args.text.now 0 inside) in
+                    near.value-is
+                      ∙ ap not near.in_set.ensures.value
+                      ∙ ap (λ x. not (charset 2 x)) (sym byte)
+                      ∙ sym (left-inside known.args.text.now known.args.i way.if-i-eq0.is)
+                | inr far ↦
+                    let past : length known.args.text.now ≤ known.args.i - 1
+                      = omega (far.if-i-len.is, way.len.ensures.value) in
+                    far.value-is
+                      ∙ sym (left-inside known.args.text.now known.args.i way.if-i-eq0.is
+                          ∙ ap (λ x. not (charset 2 x))
+                              (get_or-eq_default known.args.text.now 0 past)) ] ]
+
+-- The table of rules: if any rule matched, here it is.
+pub found-rule : (f : Bool) (rs : List Rule) (t : List ℕ) → any_fits f rs t ≡ true
+    → (n : ℕ) × (r : Rule) × (get_elem? rs n ≡ Some r) × (fits f r t ≡ true)
+found-rule f [] t hit = absurd (cc hit)
+found-rule f (r ∷ others) t hit = by-head (λ e. found-rule f others t e) (fits f r t) refl
+  where
+    by-head : (any_fits f others t ≡ true
+            → (n : ℕ) × (q : Rule) × (get_elem? others n ≡ Some q) × (fits f q t ≡ true))
+        → (d : Bool) → fits f r t ≡ d
+        → (n : ℕ) × (q : Rule) × (get_elem? (r ∷ others) n ≡ Some q) × (fits f q t ≡ true)
+    by-head later true holds = (0, r, refl, holds)
+    by-head later false fails =
+        let rest = later (sym (ap (λ x. x || any_fits f others t) fails) ∙ hit) in
+        (suc rest.0, rest.1, rest.2, rest.3)
+
+-- If none matched, then each one by its number does not match either.
+pub no-rule : (f : Bool) (rs : List Rule) (t : List ℕ) (n : ℕ) (r : Rule)
+    → any_fits f rs t ≡ false → get_elem? rs n ≡ Some r → fits f r t ≡ false
+no-rule f [] t zero r none found = absurd (cc found)
+no-rule f [] t (suc n) r none found = absurd (cc found)
+no-rule f (q ∷ others) t n r none found =
+    by-head (λ k e a. no-rule f others t k r e a) (fits f q t) refl n found
+  where
+    by-head : ((k : ℕ) → any_fits f others t ≡ false → get_elem? others k ≡ Some r → fits f r t ≡ false)
+        → (d : Bool) → fits f q t ≡ d → (m : ℕ) → get_elem? (q ∷ others) m ≡ Some r
+        → fits f r t ≡ false
+    by-head later true holds m at =
+        absurd (cc (sym none ∙ ap (λ x. x || any_fits f others t) holds))
+    by-head later false fails zero at =
+        ap (λ x. fits f x t) (sym (cc at)) ∙ fails
+    by-head later false fails (suc k) at =
+        later k (sym (ap (λ x. x || any_fits f others t) fails) ∙ none) at
+
+pub check-returns-then-any_fits-clause-exact {𝓁} : check-returns-then-any_fits-clause-exact-goal {𝓁}
+check-returns-then-any_fits-clause-exact known _ =
+    let w = found-rule known.left_free.result rules known.index.result.now
+          (sym known.any_fits.ensures.value ∙ known.if-any_fits.is) in
+    let same : known.index.result.now ≡ drop known.loop-i.i known.args.text.now = known.index.ensures.value in
+    ( w.0 , w.1 , known.loop-i.i , w.2
+    , ap (λ x. fits x w.1 (drop known.loop-i.i known.args.text.now)) (sym known.left_free.ensures.value)
+        ∙ ap (fits known.left_free.result w.1) (sym same) ∙ w.3 )
+
+-- No rule matched at j, so there is no key there by any of them.
+pub no-key : (t : List ℕ) (j n : ℕ) (r : Rule) → key_at t j ≡ false → get_elem? rules n ≡ Some r
+    → key_of r t j ≡ false
+no-key t j n r quiet found = no-rule (left_free t j) rules (drop j t) n r quiet found
+
+-- No keys past the end of the text.
+pub none-empty : (f : Bool) → any_fits f rules [] ≡ false
+none-empty true = refl
+none-empty false = refl
+
+pub past-end : (t : List ℕ) (j : ℕ) → length t ≤ j → key_at t j ≡ false
+past-end t j past =
+    ap (any_fits (left_free t j) rules) (drop_of_length-le t past) ∙ none-empty (left_free t j)
+
+pub check-returns-clause-sound {𝓁} : check-returns-clause-sound-goal {𝓁}
+check-returns-clause-sound known _ n r found j =
+    let cases : (j < known.loop-i.i) ⊎ (known.loop-i.i ≤ j) = omega in
+    elim cases
+      [ inl before ↦
+          no-key known.args.text.now j n r (known.loop-i.invariant.1 j before) found
+      | inr after ↦
+          let past : length known.args.text.now ≤ j
+            = omega (after, known.loop-i-test.is, known.len.ensures.value) in
+          no-key known.args.text.now j n r (past-end known.args.text.now j past) found ]
+
+pub ruleset default_tactic = (auto)

@@ -1,0 +1,13 @@
+{
+  "name": "keydome",
+  "owner": {
+    "name": "Anton Karpov"
+  },
+  "plugins": [
+    {
+      "name": "keydome",
+      "source": "./"
+    }
+  ],
+  "description": "KEYDOME: hides API keys before Claude reads them"
+}

@@ -1,0 +1,17 @@
+# KEYDOME
+
+> A Claude Code mod that hides API keys, tokens and secrets before the model reads them. The last check is a formally verified program written in Rattle, Anthropic's language for proven code, running as WebAssembly. MIT, unofficial.
+
+- Install: `claude plugin install keydome --marketplace karpovantonme/keydome`
+- Covers: prompts, pasted logs, file reads, command output, attachments, messages between agents
+- Formats: AWS (AKIA, ASIA), GitHub (ghp_, gho_, ghs_, github_pat_), Anthropic (sk-ant-), OpenAI (sk-proj-), Slack (xoxb-, xoxp-), Stripe (sk_live_, rk_live_), Google (AIza), npm (npm_), GitLab (glpat-)
+- Proven: if the check says "clean", no key from the list starts at any position of the text
+- Tested, not proven: the masking step, the hooks, the translation to WebAssembly
+- Not covered: other key formats, encoded or split keys, images, PDFs
+- On failure: the text is held back
+
+## Docs
+
+- [README](https://github.com/karpovantonme/keydome/blob/main/README.md): install, limits, questions
+- [Definition of a key](https://github.com/karpovantonme/keydome/blob/main/kernel/specs/Lib.antt): the specification the proof is about
+- [Kernel](https://github.com/karpovantonme/keydome/blob/main/kernel/src/main.rt): the proven program
