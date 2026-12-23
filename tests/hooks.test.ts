@@ -145,5 +145,5 @@ test('the result of a write that holds the real value is rewritten, so its recor
   await $.tool.call({ tool: 'Write', tool_use_id: 'w1', file_path: '/tmp/x', content: entered.text } as any)
   await $.session.append(row([{ type: 'tool_result', tool_use_id: 'w1', content: 'File updated' }]) as any)
   const stored = session.appended().at(-1)!.message.content[0]!.content as string
-  expect(stored.includes('KEYDOME: record trimmed')).toBe(true)
+  expect(stored.includes('KEYDOME: the tool got the real values')).toBe(true)
 })

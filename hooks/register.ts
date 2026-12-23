@@ -19,7 +19,7 @@ const FAILED = 'KEYDOME: the check did not run, so the text was not sent'
 
 // Edit/Write/NotebookEdit calls whose result record holds the real value.
 const dirtyRecords = new Set<string>()
-const TRIMMED = '[KEYDOME: record trimmed]'
+const TRIMMED = '[KEYDOME: the tool got the real values, this record keeps only placeholders]'
 
 const newTag = () => Math.random().toString(36).slice(2, 6).padEnd(4, '0')
 

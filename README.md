@@ -4,12 +4,7 @@
 
 **Paste a log, open a `.env`, run a command. Your API keys and tokens turn into placeholders before the model reads them, and the last check on the way out is a program with a machine-checked proof.**
 
-<img src="assets/key.png" width="360" alt="A golden key under a glass dome: KEYDOME hides API keys from AI coding agents">
-
-```
-you paste    deploy with ghp_FakeFake...cdef
-model reads  deploy with [KEY:GITHUB#1.k3f9]
-```
+<img src="assets/demo.gif" width="800" alt="You paste a GitHub token, the model reads a placeholder, and your .env file still gets the real key">
 
 - **Proven, not promised.** The final check is written in [Rattle](https://github.com/anthropics/rattle), Anthropic's new language for formally verified programs. For every possible input: if it says "clean", no key from the list is in the text. The proof is about the source, the WebAssembly build of it is [tested](#what-is-proven-and-what-is-not)
 - **Fails closed.** A listed key that masking missed, a crash, a damaged file: the text is held back, never sent as is
@@ -32,9 +27,16 @@ Or from a shell:
 claude plugin install keydome --marketplace karpovantonme/keydome
 ```
 
-Needs a Claude Code version with mods (2.1.287 or later). That's it, there is nothing to configure.
+Needs a Claude Code version with mods (2.1.287 or later). Start a new session after installing, or run `/reload-plugins` in the one you have open. There is nothing to configure and no command to remember: paste and work as usual.
 
-Early version: tested with `claude plugin test`, not yet used in a live session, so please [report](https://github.com/karpovantonme/keydome/issues) anything odd.
+| You want to | Run |
+|---|---|
+| Turn it off | `claude plugin disable keydome@keydome` |
+| Turn it back on | `claude plugin enable keydome@keydome` |
+| Update it | `claude plugin update keydome@keydome` |
+| Remove it | `claude plugin uninstall keydome@keydome` |
+
+It adds about 20 MB of memory to a session (143 MB against 124 MB, Intel Mac, 3 runs each) and lives in Claude Code's own plugin folder, `~/.claude/plugins`. The real values stay in the memory of the session and never go to disk, except into the files you ask Claude to write. Something odd? [Tell me](https://github.com/karpovantonme/keydome/issues).
 
 ## Where it stands
 
@@ -94,6 +96,8 @@ What stands before the key doesn't matter, so `\nghp_...` inside JSON is caught 
 - Whatever doesn't pass through the hooks: streamed pieces of a response, long output that Claude Code saved to a file, other mods
 
 This is a second layer. It lowers the risk, it doesn't replace keeping secrets out of the conversation.
+
+<img src="assets/key.png" width="260" alt="A golden key under a glass dome">
 
 ## Questions
 

@@ -1,6 +1,6 @@
 {
   "name": "keydome",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Hides API keys, tokens and secrets before Claude reads them. The last check is a formally verified Rattle program running as WebAssembly. Unofficial.",
   "author": {
     "name": "Anton Karpov"
